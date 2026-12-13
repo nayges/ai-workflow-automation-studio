@@ -1,0 +1,7 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Test fixtures and documented local-only placeholders"
+paths = ['''tests/backend/.*\.py''']
+regexes = ['''wfstudio_local_dev''', '''wfstudio_ci_only''', '''change-me-local-only''', '''sk-test-not-real''', '''demo-mode-only-signing-secret-not-for-production''']

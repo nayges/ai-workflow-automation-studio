@@ -1,0 +1,12 @@
+{
+  "name": "ai-workflow-automation-studio-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "screenshots": "CAPTURE_SCREENSHOTS=1 playwright test screenshots.spec.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1"
+  }
+}
