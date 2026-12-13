@@ -14,3 +14,5 @@ GitHub: GH_CONFIG_DIR=/home/box/gh-nayges gh ... ; push with credential helper o
 - [x] e2e: Playwright 7 passed; screenshots 12
 - [x] docs
 - [x] published https://github.com/nayges/ai-workflow-automation-studio (first CI run: gitleaks false positive on .env.example JWT_SECRET= line, allowlisted env var name)
+
+- CI run 49147960896 green on 3c33695 (backend, frontend, e2e, secret-scan). Final status commit follows; see gh run list for its run.
