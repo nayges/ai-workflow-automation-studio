@@ -13,4 +13,4 @@ GitHub: GH_CONFIG_DIR=/home/box/gh-nayges gh ... ; push with credential helper o
 - [x] frontend (React Flow builder + 9 pages), lint + build clean
 - [x] e2e: Playwright 7 passed; screenshots 12
 - [x] docs
-- [ ] published + CI green
+- [x] published https://github.com/nayges/ai-workflow-automation-studio (first CI run: gitleaks false positive on .env.example JWT_SECRET= line, allowlisted env var name)
