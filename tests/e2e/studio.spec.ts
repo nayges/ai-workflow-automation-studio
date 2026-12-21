@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 
 const signIn = async (page: Page, persona: string) => {
@@ -94,4 +95,31 @@ test('dark mode and mobile navigation', async ({ page }) => {
   await page.getByTestId('menu-button').click()
   await page.getByRole('dialog').getByTestId('nav-runs').click()
   await expect(page.getByTestId('runs-table')).toBeVisible()
+})
+
+test('run history exports agent execution traces as JSON and CSV, honouring the status filter', async ({ page }) => {
+  await signIn(page, 'harborline-builder')
+  await page.getByTestId('nav-runs').click()
+  await expect(page.getByTestId('runs-table')).toBeVisible()
+
+  const jsonDownload = page.waitForEvent('download')
+  await page.getByTestId('export-traces-json').click()
+  const json = await jsonDownload
+  expect(json.suggestedFilename()).toBe('agent-execution-traces.json')
+  const doc = JSON.parse(readFileSync(await json.path(), 'utf8'))
+  expect(doc.runs.length).toBeGreaterThan(0)
+  expect(doc.summary.runs).toBe(doc.runs.length)
+  expect(doc.summary.ai_steps).toBeGreaterThan(0)
+  expect(doc.runs.some((r: { trace: unknown[] }) => r.trace.length > 0)).toBe(true)
+
+  await page.getByTestId('status-filter').selectOption('failed')
+  const csvDownload = page.waitForEvent('download')
+  await page.getByTestId('export-traces-csv').click()
+  const csv = await csvDownload
+  expect(csv.suggestedFilename()).toBe('agent-execution-traces.csv')
+  const lines = readFileSync(await csv.path(), 'utf8').trim().split('\n')
+  expect(lines[0]).toContain('run_id,workflow_id,workflow_name,run_status')
+  expect(lines.length).toBeGreaterThan(1)
+  for (const line of lines.slice(1)) expect(line.split(',')[3]).toBe('failed')
+  await expect(page.getByTestId('export-traces-status')).toContainText('status: failed')
 })

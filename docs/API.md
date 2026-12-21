@@ -12,6 +12,8 @@ Interactive docs: `/docs` (OpenAPI). All endpoints except health/meta/login/hook
 | POST | /api/workflows/validate | any | validate a definition |
 | GET | /api/templates · POST /api/templates/{key}/use | any / builder | gallery, instantiate |
 | GET | /api/workflows/{id}/export, /export/n8n | any | JSON (wfstudio/v1), n8n JSON |
+| GET | /api/runs/export?format=json\|csv&status=&workflow_id=&limit= | any | Agent execution trace export for the organization's runs (download) |
+| GET | /api/runs/{id}/trace?format=json\|csv | any | Step-by-step execution trace of one run (download) |
 | POST | /api/workflows/import | builder | import wfstudio/v1 JSON |
 | POST | /api/workflows/{id}/run | builder | manual run (optional `Idempotency-Key` header) |
 | GET | /api/workflows/{id}/webhook · POST …/webhook/rotate | builder | webhook URL + secret (audited), rotate |

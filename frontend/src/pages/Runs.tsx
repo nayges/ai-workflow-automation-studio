@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api'
 import { ErrorBox, Loading, PageHeader, Section, Status } from '../components/ui'
@@ -7,12 +8,24 @@ import { useLoad } from '../state'
 export default function Runs() {
   const [sp, setSp] = useSearchParams()
   const q = sp.toString()
+  const [exported, setExported] = useState<string | null>(null)
+  const [exportError, setExportError] = useState<string | null>(null)
+  const exportTraces = async (format: 'json' | 'csv') => {
+    setExported(null); setExportError(null)
+    try { setExported(await api.downloadTraces(format, { status: sp.get('status') })) } catch (e) { setExportError((e as Error).message) }
+  }
   const { data, error, loading } = useLoad(() => api.runs(`?limit=100${q ? '&' + q : ''}`), [q])
   return (
     <>
       <PageHeader title="Run history" subtitle="Every execution with its trigger, outcome, duration and estimated cost. Runs older than 14 days keep a summary only."
-        actions={<select className="input w-48" value={sp.get('status') ?? ''} onChange={(e) => { const n = new URLSearchParams(sp); if (e.target.value) n.set('status', e.target.value); else n.delete('status'); setSp(n) }} data-testid="status-filter" aria-label="Filter by status">
-          <option value="">All statuses</option>{['succeeded', 'failed', 'waiting_approval', 'running', 'queued'].map((s) => <option key={s} value={s}>{s}</option>)}</select>} />
+        actions={<div className="flex flex-wrap items-center gap-2">
+          <button className="btn-secondary" onClick={() => exportTraces('json')} data-testid="export-traces-json" title="Step-by-step traces with AI steps, approvals, tokens, cost and ROI summary">Export traces (JSON)</button>
+          <button className="btn-secondary" onClick={() => exportTraces('csv')} data-testid="export-traces-csv" title="One row per executed step">Export traces (CSV)</button>
+          <select className="input w-48" value={sp.get('status') ?? ''} onChange={(e) => { const n = new URLSearchParams(sp); if (e.target.value) n.set('status', e.target.value); else n.delete('status'); setSp(n) }} data-testid="status-filter" aria-label="Filter by status">
+          <option value="">All statuses</option>{['succeeded', 'failed', 'waiting_approval', 'running', 'queued'].map((s) => <option key={s} value={s}>{s}</option>)}</select>
+        </div>} />
+      <ErrorBox message={exportError ?? ''} />
+      {exported && <p className="mb-2 text-xs text-slate-500" data-testid="export-traces-status">Downloaded {exported}{sp.get('status') ? ` (status: ${sp.get('status')})` : ''}</p>}
       <ErrorBox message={error} />
       {loading && !data ? <Loading /> : (
         <Section title={`${data?.length ?? 0} runs`}>

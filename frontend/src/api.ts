@@ -49,6 +49,21 @@ export const api = {
   webhook: (id: number) => request<{ url: string; secret: string; scheme: string }>(`/api/workflows/${id}/webhook`),
   runs: (q = '') => request<Run[]>(`/api/runs${q}`),
   runDetail: (id: number) => request<RunDetail>(`/api/runs/${id}`),
+  /** Download agent execution traces (all runs matching the filters, or one run) as JSON or CSV. */
+  downloadTraces: async (format: 'json' | 'csv', filters: { status?: string | null; runId?: number } = {}) => {
+    const qs = new URLSearchParams({ format })
+    if (filters.status) qs.set('status', filters.status)
+    const path = filters.runId ? `/api/runs/${filters.runId}/trace?${qs}` : `/api/runs/export?${qs}`
+    const t = token()
+    const res = await fetch(path, { headers: t ? { Authorization: `Bearer ${t}` } : {} })
+    if (!res.ok) throw new ApiError(res.status, 'Could not export the execution traces')
+    const blob = await res.blob()
+    const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? `agent-execution-traces.${format}`
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    return name
+  },
   replay: (id: number) => send<{ run_id: number }>('POST', `/api/runs/${id}/replay`),
   approvals: (status = 'pending') => request<Approval[]>(`/api/approvals?status=${status}`),
   decide: (id: number, decision: string, comment: string) => send<Approval>('POST', `/api/approvals/${id}/decide`, { decision, comment: comment || null }),

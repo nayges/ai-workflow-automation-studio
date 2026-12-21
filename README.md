@@ -6,6 +6,16 @@ A portfolio-grade **workflow automation platform**: design automations on a drag
 
 ![ROI dashboard](screenshots/01-roi-dashboard.png)
 
+## Summary
+
+AI Workflow Automation Studio is an **AI agent automation** platform: teams design automations on a visual canvas that combine **AI steps** (classify, extract, summarize, draft), deterministic tool steps (HTTP, transform, condition, notify) and **human-in-the-loop approvals**, and a background worker executes them reliably with retries, idempotency, error branches, dead letters and replay. Every execution is recorded step by step and can be exported as an **agent execution trace & tool-call audit** (JSON or CSV) with AI provider details, approval decisions, retries, estimated tokens, cost and ROI figures. Process discovery mines event logs to find the next processes worth automating.
+
+| Measured on the build machine | Result |
+|---|---|
+| Backend tests | **68 pytest passed, 98% coverage** (90% floor enforced in CI) |
+| End-to-end tests (Playwright, Chromium) | **8 passed** |
+| Frontend lint + build | clean |
+
 ## Highlights
 
 | Area | What it does |
@@ -18,6 +28,7 @@ A portfolio-grade **workflow automation platform**: design automations on a drag
 | **Process discovery** | Upload a CSV event log (or use the seeded ones): process **variants**, directly-follows graph with **waiting-time bottlenecks**, rework detection, **automation candidates with estimated ROI**, and **one-click draft workflow** from a variant. |
 | **Templates** | 6 ready-to-run templates: invoice intake, lead routing, support ticket triage, employee onboarding, contract review approval, weekly report. |
 | **Portability** | Export/import as JSON (`wfstudio/v1`) and **export to n8n** workflow JSON (trigger, HTTP, IF, Wait, Set, Slack, Email map natively; AI and approval steps become annotated NoOp placeholders). |
+| **Trace & audit export** | `GET /api/runs/export?format=json\|csv` exports the step-by-step execution trace of the organization's runs (filters: `status`, `workflow_id`, `limit` up to 1000) and `GET /api/runs/{id}/trace` exports one run. Each step lists type, status, attempts, duration and PII-masked input/output; AI steps show provider and fallback flag; approval steps show the decision, approver, SLA result and wait time. The JSON export adds a summary (success rate, steps by type, AI steps, estimated tokens and cost, retries, runs with human approval, median approval wait, hours saved and value). The Run history page has **Export traces (JSON/CSV)** buttons that respect the status filter. |
 | **ROI dashboard** | Runs, success rate, hours saved, value, cost per run, approval SLA (median time, % within SLA), value by workflow (Recharts). |
 | **Security** | JWT auth with roles **admin / builder / approver / viewer**, strict org data isolation, audit log, **HMAC-SHA256 webhook signatures** with timestamp window, SSRF allow-list for HTTP steps, rate limiting, security headers. |
 
@@ -28,10 +39,11 @@ A portfolio-grade **workflow automation platform**: design automations on a drag
 | ![Builder](screenshots/02-builder-canvas.png) Builder canvas (invoice intake) | ![Templates](screenshots/03-template-gallery.png) Template gallery |
 | ![Timeline](screenshots/04-run-timeline-pii-masked.png) Run timeline, PII masked | ![Approvals](screenshots/05-approval-queue.png) Approval queue |
 | ![Dead letters](screenshots/06-dead-letters.png) Dead-letter list | ![Discovery](screenshots/07-process-discovery.png) Process discovery |
-| ![Runs](screenshots/08-run-history.png) Run history | ![Dark](screenshots/09-roi-dashboard-dark.png) Dark mode |
+| ![Runs](screenshots/08-run-history.png) Run history | ![Trace export](screenshots/12-run-history-trace-export.png) Run history with agent trace export (JSON/CSV) |
+| ![Dark](screenshots/09-roi-dashboard-dark.png) Dark mode | |
 | ![Builder dark](screenshots/10-builder-dark.png) Builder, dark | ![Mobile](screenshots/11-mobile-dashboard.png) Mobile |
 
-All screenshots are real Playwright captures of the running app (`tests/e2e/screenshots.spec.ts`).
+All screenshots are real Playwright captures of the running app.
 
 ## Architecture
 
@@ -101,7 +113,8 @@ curl -X POST localhost:8250/api/hooks/1 -H "X-Timestamp: $TS" -H "X-Signature: s
 | Suite | Command | Result (measured on the build machine) |
 |---|---|---|
 | Backend (pytest, real PostgreSQL, Alembic schema) | `python -m pytest --cov=backend/app --cov-fail-under=90` | **62 passed, 98% coverage** |
-| End-to-end (Playwright, Chromium) | `cd tests/e2e && npx playwright test studio.spec.ts` | **7 passed** |
+| Same suite after the trace export feature (2026-12-20) | `python -m pytest --cov=backend/app --cov-fail-under=90` | **68 passed, 98% coverage** |
+| End-to-end (Playwright, Chromium) | `cd tests/e2e && npx playwright test studio.spec.ts` | **7 passed** (8 passed on 2026-12-20, including the trace export test) |
 | Frontend | `npm run lint && npm run build` | clean |
 | Secret scan | gitleaks over full history (CI) | see CI |
 

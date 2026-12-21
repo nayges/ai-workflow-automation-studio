@@ -1,11 +1,13 @@
 """Run history and timeline (PII-masked), replay, approval queue, dead letters, outbox and the ROI dashboard."""
 from __future__ import annotations
 
+import json
 import statistics
 from collections import defaultdict
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -13,7 +15,7 @@ from ..db import get_session
 from ..models import ApprovalTask, DeadLetter, Notification, Organization, StepRun, Workflow, WorkflowRun
 from ..schemas import DecisionIn, NoteIn
 from ..security import ANY, APPROVERS, BUILDERS, Actor, roles
-from ..services import audit, engine
+from ..services import audit, engine, trace_export
 from ..services.errors import AppError
 from ..services.pii import mask
 
@@ -28,7 +30,7 @@ def run_view(r: WorkflowRun, names: dict) -> dict:
     return {"id": r.id, "workflow_id": r.workflow_id, "workflow_name": names.get(r.workflow_id, ""), "status": r.status,
             "trigger": r.trigger, "workflow_version": r.workflow_version, "created_at": r.created_at,
             "finished_at": r.finished_at, "duration_ms": _dur(r.started_at, r.finished_at), "error": r.error,
-            "failed_node": r.failed_node, "cost_usd": r.cost_usd, "replay_of": r.replay_of, "steps_retained": r.steps_retained}
+            "failed_node": r.failed_node, "cost_usd": r.cost_usd, "replay_of": r.replay_of, "steps_retained": r.steps_retained, "ai_tokens": r.ai_tokens}
 
 
 def _names(s: Session, org_id: str) -> dict:
@@ -53,6 +55,59 @@ def list_runs(status: str | None = None, workflow_id: int | None = None, limit: 
     rows = s.scalars(q.order_by(WorkflowRun.created_at.desc(), WorkflowRun.id.desc()).limit(max(1, min(limit, 200)))).all()
     names = _names(s, actor.org_id)
     return [run_view(r, names) for r in rows]
+
+
+def _trace_runs(s: Session, actor: Actor, runs: list[WorkflowRun]) -> list[dict]:
+    org = s.get(Organization, actor.org_id)
+    wfs = {w.id: w for w in s.scalars(select(Workflow).where(Workflow.org_id == actor.org_id))}
+    ids = [r.id for r in runs]
+    steps_by_run: dict[int, list] = defaultdict(list)
+    approvals: dict = {}
+    if ids:
+        for st in s.scalars(select(StepRun).where(StepRun.run_id.in_(ids)).order_by(StepRun.run_id, StepRun.seq)):
+            steps_by_run[st.run_id].append(st)
+        for t in s.scalars(select(ApprovalTask).where(ApprovalTask.run_id.in_(ids))):
+            approvals[(t.run_id, t.node_id)] = t
+    return [trace_export.run_trace(r, wfs.get(r.workflow_id), steps_by_run.get(r.id, []), approvals, org.hourly_cost)
+            for r in runs]
+
+
+def _download(content: str, media: str, filename: str) -> Response:
+    return Response(content=content, media_type=media,
+                    headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+@router.get("/runs/export")
+def export_runs(format: str = Query("json", pattern="^(json|csv)$"), status: str | None = None,
+                workflow_id: int | None = None, limit: int = Query(200, ge=1, le=1000),
+                actor: Actor = Depends(roles(*ANY)), s: Session = Depends(get_session)):
+    """Agent execution trace & tool-call audit export for the organization's runs (JSON or CSV), PII-masked."""
+    q = select(WorkflowRun).where(WorkflowRun.org_id == actor.org_id)
+    if status:
+        q = q.where(WorkflowRun.status == status)
+    if workflow_id:
+        q = q.where(WorkflowRun.workflow_id == workflow_id)
+    runs = s.scalars(q.order_by(WorkflowRun.created_at.desc(), WorkflowRun.id.desc()).limit(limit)).all()
+    traces = _trace_runs(s, actor, list(runs))
+    if format == "csv":
+        return _download(trace_export.export_csv(traces), "text/csv; charset=utf-8", "agent-execution-traces.csv")
+    org = s.get(Organization, actor.org_id)
+    doc = trace_export.build_export(org.name, org.hourly_cost,
+                                    {"status": status, "workflow_id": workflow_id, "limit": limit}, traces, engine.now())
+    return _download(json.dumps(doc, indent=2, default=str), "application/json", "agent-execution-traces.json")
+
+
+@router.get("/runs/{rid}/trace")
+def export_run_trace(rid: int, format: str = Query("json", pattern="^(json|csv)$"),
+                     actor: Actor = Depends(roles(*ANY)), s: Session = Depends(get_session)):
+    """Step-by-step execution trace of one run (JSON or CSV), PII-masked."""
+    r = get_run(s, actor, rid)
+    traces = _trace_runs(s, actor, [r])
+    if format == "csv":
+        return _download(trace_export.export_csv(traces), "text/csv; charset=utf-8", f"run-{rid}-trace.csv")
+    org = s.get(Organization, actor.org_id)
+    doc = trace_export.build_export(org.name, org.hourly_cost, {"run_id": rid}, traces, engine.now())
+    return _download(json.dumps(doc, indent=2, default=str), "application/json", f"run-{rid}-trace.json")
 
 
 @router.get("/runs/{rid}")
